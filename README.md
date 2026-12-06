@@ -60,7 +60,28 @@ The macOS builds aren't signed, so macOS blocks them at first. After copying the
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Tuner.vst3   ~/Library/Audio/Plug-Ins/CLAP/Tuner.clap ~/Library/Audio/Plug-Ins/Components/Tuner.component
 ```
 
-There's also a standalone app:
+There's also a desktop app that needs no DAW. It listens to a microphone or audio interface,
+which you pick in its window:
+
+<img src="docs/screenshots/app.png" alt="The desktop app reading a B, 5 cents sharp" width="420">
+
+```sh
+cargo build --release -p tuner-mic
+```
+
+This writes `target/release/tuner-mic` (`tuner-mic.exe` on Windows).
+
+Each [release](https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest) has it too:
+
+- **Windows:** unzip `open-guitar-tuner-app-windows.zip` and run `tuner-mic.exe`. If SmartScreen
+  warns, choose "More info", then "Run anyway".
+- **macOS 11 or later:** unzip `open-guitar-tuner-app-macos-universal.zip` and move
+  `Guitar Tuner.app` to Applications. It isn't notarized, so clear the quarantine flag with
+  `xattr -dr com.apple.quarantine "/Applications/Guitar Tuner.app"`, then allow the microphone
+  when asked.
+- **Linux:** extract `open-guitar-tuner-app-linux.tar.gz` and run `./tuner-mic`.
+
+The plugin also has its own standalone build:
 
 ```sh
 cargo run --release --bin tuner-standalone -- --input-device ""

@@ -16,7 +16,7 @@ if not re.fullmatch(r"\d+\.\d+\.\d+", version):
 
 root = Path(__file__).resolve().parent.parent
 
-for manifest in ["Cargo.toml", "core/Cargo.toml", "max/Cargo.toml"]:
+for manifest in ["Cargo.toml", "tuner-mic/Cargo.toml", "core/Cargo.toml", "max/Cargo.toml"]:
     path = root / manifest
     if not path.exists():
         continue

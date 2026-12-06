@@ -1,5 +1,5 @@
 [workspace]
-members = ["xtask"]
+members = ["xtask", "tuner-mic"]
 
 [package]
 name = "tuner"

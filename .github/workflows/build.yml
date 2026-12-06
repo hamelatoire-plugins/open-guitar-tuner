@@ -372,6 +372,17 @@ jobs:
           choco install innosetup -y --no-progress
           ./installer/windows/build.ps1
 
+      - name: Build the desktop app
+        if: needs.version.outputs.build == 'true'
+        run: ./installer/app/package.sh
+
+      - uses: actions/upload-artifact@v4
+        if: needs.version.outputs.build == 'true'
+        with:
+          name: open-guitar-tuner-app-${{ matrix.name }}
+          path: target/app/
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         if: needs.version.outputs.build == 'true' && runner.os == 'Windows'
         with:
@@ -391,7 +402,7 @@ jobs:
         with:
           path: artifacts
 
-      # The installers (.exe and .pkg) are attached as is. Every other download is zipped, except an unsigned AAX
+      # The installers (.exe and .pkg) and the desktop app archives are attached as is. Every other download is zipped, except an unsigned AAX
       # plugin, which the retail Pro Tools won't load.
       - name: Gather the downloads
         run: |
@@ -400,7 +411,7 @@ jobs:
             name=$(basename "$dir")
             if [[ "$name" == *-aax-unsigned-* ]]; then
               continue
-            elif [[ "$name" == *-installer-* ]]; then
+            elif [[ "$name" == *-installer-* || "$name" == *-app-* ]]; then
               cp "$dir"* release/
             else
               (cd "$dir" && zip -qr "../../release/$name.zip" .)
