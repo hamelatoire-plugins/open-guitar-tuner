@@ -32,6 +32,7 @@ jobs:
       version: ${{ steps.next.outputs.version }}
       release: ${{ steps.next.outputs.release }}
       build: ${{ steps.changes.outputs.build }}
+      macos_runner: ${{ steps.mac.outputs.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,6 +91,31 @@ jobs:
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "Version: $version (released: $release)"
 
+      # Where the macOS build runs: the org's self-hosted Mac (label macos-native) when GitHub
+      # lists it online, otherwise GitHub's macos-latest, so a build never sits in the queue
+      # waiting for a Mac that is off. Listing the org's runners needs the RUNNER_STATUS_TOKEN
+      # secret: a fine-grained token with the organization permission "Self-hosted runners: read".
+      # Without it (pull requests from forks never get it) the build uses macos-latest.
+      - id: mac
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+        run: |
+          runner='"macos-latest"'
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::RUNNER_STATUS_TOKEN isn't set, so macOS builds on GitHub's macos-latest"
+          elif online=$(gh api --paginate "orgs/$GITHUB_REPOSITORY_OWNER/actions/runners" \
+              --jq '.runners[] | select(.status == "online") | select(any(.labels[]; .name == "macos-native")) | .name'); then
+            if [[ -n "$online" ]]; then
+              runner='["self-hosted","macos-native"]'
+            else
+              echo "::notice::The self-hosted Mac is offline, so macOS builds on GitHub's macos-latest"
+            fi
+          else
+            echo "::warning::Couldn't list the org's runners, so macOS builds on GitHub's macos-latest"
+          fi
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "macOS runner: $runner"
+
   build:
     needs: version
     strategy:
@@ -98,11 +124,14 @@ jobs:
         include:
           - { name: windows, os: windows-latest }
           - { name: linux, os: ubuntu-22.04 }
+          # ARM64 Linux (Raspberry Pi, Asahi Linux, ARM laptops), on GitHub's ARM runner.
+          - { name: linux-arm64, os: ubuntu-22.04-arm }
           # Built for both Apple Silicon and Intel, then joined into one universal bundle.
-          # Runs on the org's self-hosted Mac (label macos-native), which needs Xcode installed.
+          # Runs on the org's self-hosted Mac (label macos-native), which needs Xcode installed,
+          # or on GitHub's macos-latest when that Mac is offline (the Version job decides).
           - { name: macos-universal, os: [self-hosted, macos-native] }
     name: Build ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.name == 'macos-universal' && fromJSON(needs.version.outputs.macos_runner) || matrix.os }}
     steps:
       - uses: actions/checkout@v7
         if: needs.version.outputs.build == 'true'

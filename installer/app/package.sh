@@ -48,7 +48,10 @@ PLIST
     ;;
   Linux)
     cargo build --release -p tuner-mic
-    tar -czf "$out/open-guitar-tuner-app-linux.tar.gz" -C target/release tuner-mic
+    # x86_64 keeps its name; an ARM64 build is open-guitar-tuner-app-linux-arm64.tar.gz.
+    suffix=
+    [[ $(uname -m) == aarch64 ]] && suffix=-arm64
+    tar -czf "$out/open-guitar-tuner-app-linux$suffix.tar.gz" -C target/release tuner-mic
     ;;
   *)
     cargo build --release -p tuner-mic
