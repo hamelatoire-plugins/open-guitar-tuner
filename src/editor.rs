@@ -1,4 +1,6 @@
+use crate::accessibility::{arrow_steps, hold_arrow_keys};
 use crate::notes::{self, Tuning};
+use crate::update_check::{self, Notice, Updates};
 use crate::{Shared, TunerParams};
 use egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
@@ -8,12 +10,20 @@ use nice_plug_egui::{
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-/// Within this many cents a string counts as in tune.
-const IN_TUNE_CENTS: f32 = 2.0;
+/// Within this many cents a string counts as in tune (green). The fit's readout is good to a tenth
+/// of a cent (ADR 0019), so the in-tune band is that tight.
+const IN_TUNE_CENTS: f32 = 0.5;
+/// Within this many cents it is close (amber); beyond it, far (red). ADR 0019.
+const CLOSE_CENTS: f32 = 5.0;
 /// How long the last note stays on screen after the string stops ringing.
 const HOLD_SECONDS: f64 = 1.5;
 /// How far the strobe stripes move per second for each cent of error.
 const STROBE_PX_PER_CENT: f32 = 6.0;
+/// The row under the strings, for the update menu (ADR 0015).
+const FOOTER_HEIGHT: f32 = 24.0;
+const UPDATE_MENU_WIDTH: f32 = 170.0;
+/// The A4 range the reference control allows, in Hz.
+const REFERENCE_RANGE: std::ops::RangeInclusive<f32> = 415.0..=466.0;
 
 // The palette the other Open plugins use.
 const BACKGROUND: Color32 = Color32::from_rgb(18, 22, 28);
@@ -25,7 +35,11 @@ const ACCENT: Color32 = Color32::from_rgb(72, 176, 235);
 const GREEN: Color32 = Color32::from_rgb(92, 204, 120);
 const AMBER: Color32 = Color32::from_rgb(255, 196, 70);
 const RED: Color32 = Color32::from_rgb(240, 96, 86);
-const DIM: Color32 = Color32::from_rgb(70, 80, 94);
+/// Scale ticks and idle stripes: a non-text mark, 3:1 or more on the segment (ADR 0017).
+const DIM: Color32 = Color32::from_rgb(115, 127, 143);
+/// Text on the segment, where LABEL falls short of 4.5:1 (ADR 0017).
+const IDLE: Color32 = Color32::from_rgb(170, 180, 194);
+const WARM: Color32 = Color32::from_rgb(255, 196, 70);
 
 /// What the display remembers between frames.
 #[derive(Default)]
@@ -42,7 +56,7 @@ struct View {
 fn cents_color(cents: f32) -> Color32 {
     match cents.abs() {
         c if c <= IN_TUNE_CENTS => GREEN,
-        c if c <= 15.0 => AMBER,
+        c if c <= CLOSE_CENTS => AMBER,
         _ => RED,
     }
 }
@@ -69,6 +83,7 @@ pub fn create(
             shared,
             gui: None,
             view: View::default(),
+            updates: Updates::new(),
         },
     )
 }
@@ -79,6 +94,8 @@ pub struct TunerEditor {
     /// Only set while the window is open.
     gui: Option<GuiContext>,
     view: View,
+    /// The opt-in update check and its header-style menu (ADR 0015).
+    updates: Updates,
 }
 
 impl NiceEguiApp for TunerEditor {
@@ -94,6 +111,8 @@ impl NiceEguiApp for TunerEditor {
         style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.6);
         ctx.set_global_style(style);
         self.gui = Some(gui);
+        // Only does anything if the player has turned the update check on (ADR 0015).
+        self.updates.start();
         Ok(())
     }
 
@@ -107,6 +126,7 @@ impl NiceEguiApp for TunerEditor {
         };
         let setter = &gui.param_setter();
         let (params, shared, view) = (&*self.params, &*self.shared, &mut self.view);
+        let updates = &mut self.updates;
 
         // The needle and strobe animate, so draw every frame.
         ui.ctx().request_repaint();
@@ -131,6 +151,13 @@ impl NiceEguiApp for TunerEditor {
         let held = now - view.last_seen;
         let live = freq > 0.0;
         let showing = view.target.filter(|_| held <= HOLD_SECONDS);
+        // The stretch fit's cents (ADR 0019), for the same note the needle shows.
+        let fit = shared.fit_freq.load(Ordering::Relaxed);
+        let precise = (fit > 0.0)
+            .then(|| notes::reading(fit, a4, tuning))
+            .filter(|r| view.target == Some(r.target))
+            .map(|r| r.cents)
+            .filter(|_| showing.is_some());
 
         if live {
             view.strobe_offset += view.cents.clamp(-50.0, 50.0) * STROBE_PX_PER_CENT * dt;
@@ -145,20 +172,22 @@ impl NiceEguiApp for TunerEditor {
                 let fade = if live { 1.0 } else { 0.45 };
                 let level_db = shared.level_db.load(Ordering::Relaxed);
                 let cents = showing.map(|_| view.cents);
-                panel(ui, 238.0, |ui| {
-                    note_display(ui, view, showing, fade, level_db);
+                panel(ui, 210.0, |ui| {
+                    note_display(ui, view, showing, precise, fade, level_db);
                     ui.add_space(10.0);
                     needle(ui, cents, fade);
                     ui.add_space(8.0);
                     strobe(ui, view.strobe_offset, cents, live);
                 });
                 ui.add_space(8.0);
-                let height = ui.available_height();
+                let height = ui.available_height() - FOOTER_HEIGHT - 8.0;
                 panel(ui, height, |ui| {
                     ui.label(RichText::new("STRINGS").size(13.0).color(LABEL));
                     ui.add_space(4.0);
                     strings_row(ui, tuning, showing);
                 });
+                ui.add_space(8.0);
+                footer(ui, updates);
             });
     }
 }
@@ -195,11 +224,23 @@ fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &TunerParams, tuning
             let mut reference = a4;
             let drag = ui.add(
                 egui::DragValue::new(&mut reference)
-                    .range(415.0..=466.0)
+                    .range(REFERENCE_RANGE)
                     .speed(0.2)
                     .fixed_decimals(0)
                     .suffix(" Hz"),
             );
+            drag.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, format!("Reference A4, {a4:.0} Hz")));
+            // Arrow keys step the reference while it has focus, and keep the focus there (ADR 0017).
+            hold_arrow_keys(ui, &drag);
+            if drag.has_focus() {
+                let steps = arrow_steps(ui);
+                if steps != 0.0 {
+                    let next = (a4 + steps).clamp(*REFERENCE_RANGE.start(), *REFERENCE_RANGE.end()).round();
+                    if next != a4 {
+                        set(setter, &params.reference, next);
+                    }
+                }
+            }
             if drag.drag_started() {
                 setter.begin_set_parameter(&params.reference);
             }
@@ -233,8 +274,8 @@ fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &TunerParams, tuning
     });
 }
 
-fn note_display(ui: &mut egui::Ui, view: &View, showing: Option<i32>, fade: f32, level_db: f32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 104.0), Sense::hover());
+fn note_display(ui: &mut egui::Ui, view: &View, showing: Option<i32>, precise: Option<f32>, fade: f32, level_db: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 90.0), Sense::hover());
     let painter = ui.painter_at(rect);
     let center = rect.center();
 
@@ -257,8 +298,10 @@ fn note_display(ui: &mut egui::Ui, view: &View, showing: Option<i32>, fade: f32,
         return;
     };
 
-    let color = cents_color(view.cents).gamma_multiply(fade);
-    let note_color = if view.cents.abs() <= IN_TUNE_CENTS {
+    // The readout and its colour come from the stretch fit once it has settled (ADR 0019).
+    let shown = precise.unwrap_or(view.cents);
+    let color = cents_color(shown).gamma_multiply(fade);
+    let note_color = if shown.abs() <= IN_TUNE_CENTS {
         GREEN
     } else {
         Color32::WHITE
@@ -281,7 +324,10 @@ fn note_display(ui: &mut egui::Ui, view: &View, showing: Option<i32>, fade: f32,
     painter.text(
         Pos2::new(rect.left(), baseline),
         Align2::LEFT_BOTTOM,
-        format!("{:+.1}", view.cents),
+        match precise {
+            Some(cents) => format!("{cents:+.1}"),
+            None => "--".to_owned(),
+        },
         FontId::proportional(30.0),
         color,
     );
@@ -310,7 +356,7 @@ fn note_display(ui: &mut egui::Ui, view: &View, showing: Option<i32>, fade: f32,
 
 /// A scale from 50 cents flat to 50 cents sharp, with a needle.
 fn needle(ui: &mut egui::Ui, cents: Option<f32>, fade: f32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 4.0, SEGMENT);
 
@@ -351,7 +397,7 @@ fn needle(ui: &mut egui::Ui, cents: Option<f32>, fade: f32) {
                     format!("{c:+}")
                 },
                 FontId::proportional(11.0),
-                LABEL,
+                IDLE,
             );
         }
     }
@@ -372,7 +418,7 @@ fn needle(ui: &mut egui::Ui, cents: Option<f32>, fade: f32) {
 
 /// Stripes that drift right when sharp and left when flat, and stand still in tune.
 fn strobe(ui: &mut egui::Ui, offset: f32, cents: Option<f32>, live: bool) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 4.0, SEGMENT);
 
@@ -425,10 +471,53 @@ fn strings_row(ui: &mut egui::Ui, tuning: Tuning, target: Option<i32>) {
             Align2::CENTER_CENTER,
             notes::note_name(string),
             FontId::proportional(15.0),
-            if active { Color32::WHITE } else { LABEL },
+            if active { Color32::WHITE } else { IDLE },
         );
         x += width + gap;
     }
+}
+
+/// The row under the strings: the update menu, at the right, out of the way of the readings.
+fn footer(ui: &mut egui::Ui, updates: &mut Updates) {
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), FOOTER_HEIGHT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| update_menu(ui, updates),
+    );
+}
+
+/// The update menu (ADR 0015): the notice when a newer release is out, and the opt-in setting.
+/// The text says exactly what is sent. Nothing is downloaded or installed.
+fn update_menu(ui: &mut egui::Ui, updates: &mut Updates) {
+    let notice: Option<Notice> = updates.visible();
+    // A new release lights the menu's text, so the notice doesn't look like the idle menu.
+    let label = match &notice {
+        Some(_) => RichText::new("New version").color(WARM).strong(),
+        None => RichText::new("Updates").color(LABEL),
+    };
+    egui::ComboBox::from_id_salt("update-menu")
+        .width(UPDATE_MENU_WIDTH)
+        .selected_text(label)
+        .show_ui(ui, |ui| {
+            if let Some(n) = &notice {
+                ui.label(format!("{} is out.", n.tag));
+                if ui.button("Open release page").clicked() {
+                    update_check::open_release_page(&n.url);
+                }
+                if ui.button("Skip this version").clicked() {
+                    updates.skip(&n.tag);
+                }
+                if ui.button("Dismiss").clicked() {
+                    updates.dismiss();
+                }
+                ui.separator();
+            }
+            let mut on = updates.state.enabled;
+            if ui.checkbox(&mut on, "Check for updates").changed() {
+                updates.set_enabled(on);
+            }
+            ui.label(RichText::new("Off by default. When on, at most once a day, it asks GitHub for the latest release. Sent: your IP address and this plugin's version. Nothing is downloaded or installed.").small());
+        });
 }
 
 fn level_meter(painter: &egui::Painter, rect: Rect, level_db: f32) {
@@ -440,4 +529,44 @@ fn level_meter(painter: &egui::Painter, rect: Rect, level_db: f32) {
         2.0,
         color,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::accessibility::contrast;
+
+    const PANELS: [Color32; 3] = [BACKGROUND, PANEL, SEGMENT];
+
+    fn rgb(c: Color32) -> [u8; 3] {
+        [c.r(), c.g(), c.b()]
+    }
+
+    #[test]
+    fn text_meets_aa_on_every_panel() {
+        // Labels and readouts are text: 4.5:1 on each panel they sit on.
+        for text in [TEXT, IDLE, LABEL] {
+            for panel in [BACKGROUND, PANEL] {
+                assert!(contrast(rgb(text), rgb(panel)) >= 4.5, "{text:?} on {panel:?}");
+            }
+        }
+        for panel in PANELS {
+            assert!(contrast(rgb(IDLE), rgb(panel)) >= 4.5, "IDLE on {panel:?}");
+        }
+    }
+
+    #[test]
+    fn marks_meet_3_to_1_on_the_segment() {
+        assert!(contrast(rgb(DIM), rgb(SEGMENT)) >= 3.0);
+        assert!(contrast(rgb(ACCENT), rgb(PANEL)) >= 3.0);
+    }
+
+    #[test]
+    fn the_colour_bands_are_ordered() {
+        assert_eq!(cents_color(0.0), GREEN);
+        assert_eq!(cents_color(IN_TUNE_CENTS), GREEN);
+        assert_eq!(cents_color(CLOSE_CENTS), AMBER);
+        assert_eq!(cents_color(CLOSE_CENTS + 0.1), RED);
+        assert!(IN_TUNE_CENTS < CLOSE_CENTS);
+    }
 }

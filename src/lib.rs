@@ -3,12 +3,19 @@ use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+mod accessibility;
 pub mod analyzer;
 mod editor;
+#[cfg(test)]
+mod host_tests;
+mod measure;
 pub mod notes;
 pub mod pitch;
+mod stretch_fit;
+// The update notice (ADR 0015): opt-in, off by default, one request a day at most.
+pub mod update_check;
 
-use analyzer::Analyzer;
+use measure::Measure;
 use notes::Tuning;
 
 /// What the audio thread hands to the editor.
@@ -17,6 +24,8 @@ pub struct Shared {
     pub freq: AtomicF32,
     /// The input level in dBFS, for the level meter.
     pub level_db: AtomicF32,
+    /// The stretch fit's fundamental in Hz (ADR 0019), or 0 when it has no settled reading yet.
+    pub fit_freq: AtomicF32,
 }
 
 pub struct Tuner {
@@ -25,7 +34,7 @@ pub struct Tuner {
     shared: Arc<Shared>,
 
     /// Created in `activate()`, once the sample rate is known.
-    analyzer: Option<Analyzer>,
+    measure: Option<Measure>,
 }
 
 #[derive(Params)]
@@ -69,8 +78,9 @@ impl Default for Tuner {
             shared: Arc::new(Shared {
                 freq: AtomicF32::new(0.0),
                 level_db: AtomicF32::new(util::MINUS_INFINITY_DB),
+                fit_freq: AtomicF32::new(0.0),
             }),
-            analyzer: None,
+            measure: None,
         }
     }
 }
@@ -117,14 +127,15 @@ impl Plugin for Tuner {
         buffer_config: &BufferConfig,
         _context: &mut impl ActivateContext<Self>,
     ) -> bool {
-        self.analyzer = Some(Analyzer::new(buffer_config.sample_rate));
+        self.measure = Some(Measure::new(buffer_config.sample_rate));
         true
     }
 
     fn reset(&mut self) {
-        if let Some(analyzer) = self.analyzer.as_mut() {
-            analyzer.reset();
+        if let Some(measure) = self.measure.as_mut() {
+            measure.reset();
         }
+        self.shared.fit_freq.store(0.0, Ordering::Relaxed);
         self.shared.freq.store(0.0, Ordering::Relaxed);
         self.shared
             .level_db
@@ -139,22 +150,16 @@ impl Plugin for Tuner {
     ) -> ProcessStatus {
         let mute = self.params.mute.value();
         // Measuring only matters while someone can see the result.
-        let mut analyzer = self
-            .analyzer
+        let mut measure = self
+            .measure
             .as_mut()
             .filter(|_| self.editor_state.is_open());
 
         for mut samples in buffer.iter_samples() {
-            if let Some(analyzer) = analyzer.as_deref_mut() {
+            if let Some(measure) = measure.as_deref_mut() {
                 let channels = samples.len() as f32;
                 let mono = samples.iter_mut().map(|s| *s).sum::<f32>() / channels;
-                if analyzer.push(mono) {
-                    let freq = analyzer.freq().unwrap_or(0.0);
-                    self.shared.freq.store(freq, Ordering::Relaxed);
-                    self.shared
-                        .level_db
-                        .store(analyzer.level_db(), Ordering::Relaxed);
-                }
+                measure.push(mono, &self.shared);
             }
             if mute {
                 for s in samples.iter_mut() {

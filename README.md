@@ -52,6 +52,17 @@ that only load Audio Units. It's the CLAP wrapped with
 on its own. To build it on a Mac, run `./au/build.sh` after
 `cargo xtask bundle-universal tuner --release`. CI checks it with Apple's `auval`.
 
+The macOS build also has `Tuner AUv3.app`, the same plugin as an AUv3 extension, for hosts that
+load only AUv3. Build it with `./au/build-auv3.sh` after the bundle step; it needs Xcode itself.
+Open the app once so macOS registers the extension (see ADR 0018).
+
+## Update check
+
+Off by default. Turn on **Check for updates** in the menu at the foot of the window, and the
+plugin asks GitHub at most once a day for the latest release's `latest.json`. It sends your IP
+address and the plugin's version, and nothing else. It never downloads or installs anything, and
+it shows a line in the menu when a newer release is out (ADR 0015).
+
 The macOS builds aren't signed, so macOS blocks them at first. After copying them to
 `~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/CLAP` and
 `~/Library/Audio/Plug-Ins/Components`, clear the quarantine flag:
