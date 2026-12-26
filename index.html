@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Guitar Tuner: a free guitar and bass tuner plugin</title>
+  <meta name="description" content="A free, open-source guitar and bass tuner in VST3 and CLAP formats for Windows, macOS and Linux, and as an Audio Unit on macOS.">
+  <meta property="og:title" content="Open Guitar Tuner">
+  <meta property="og:description" content="A free, open-source guitar and bass tuner in VST3 and CLAP formats for Windows, macOS and Linux, and as an Audio Unit on macOS.">
+  <meta property="og:image" content="screenshots/plugin.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Open Guitar Tuner</a>
+    <nav>
+      <a class="hub" href="https://hamelatoire-plugins.github.io/">&larr; All plugins</a>
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/hamelatoire-plugins/open-guitar-tuner">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div>
+        <h1>Open Guitar Tuner</h1>
+        <p class="lede">A free guitar and bass tuner that runs as a plugin in your DAW. It finds
+          the pitch even when a harmonic is louder than the fundamental, so it's steady down to a
+          5-string bass's low B.</p>
+        <ul class="tags">
+          <li>VST3</li>
+          <li>CLAP</li>
+          <li>Audio Unit</li>
+          <li>Windows</li>
+          <li>macOS</li>
+          <li>Linux</li>
+          <li>Free and open source (GPL)</li>
+        </ul>
+        <div class="actions">
+          <a class="button primary" href="#download">Download</a>
+          <a class="button" href="https://github.com/hamelatoire-plugins/open-guitar-tuner">Source on GitHub</a>
+        </div>
+      </div>
+      <figure class="shot">
+        <img src="screenshots/plugin.png" width="812" height="586"
+             alt="The tuner on standard guitar tuning, showing the A string 6 cents flat">
+        <figcaption>Tuning the A string, 6 cents flat</figcaption>
+      </figure>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>What it does</h2>
+        <p class="sub">Everything you need to tune, and nothing in the way of your signal.</p>
+        <div class="grid">
+          <div class="card">
+            <h3>Guitar and bass</h3>
+            <p>Tunes from a 5-string bass's low B (31&nbsp;Hz) up to the top of a guitar neck.</p>
+          </div>
+          <div class="card">
+            <h3>Preset tunings</h3>
+            <p>Chromatic, or a tuning that shows which string you're on: standard, half step
+              down, drop D, DADGAD, open G, 7-string, and 4-string, 5-string and drop D bass.</p>
+          </div>
+          <div class="card">
+            <h3>Needle and strobe</h3>
+            <p>A needle from 50 cents flat to 50 cents sharp, plus a strobe that stands still
+              when the string is in tune.</p>
+          </div>
+          <div class="card">
+            <h3>Any reference pitch</h3>
+            <p>Set A4 anywhere from 415 to 466&nbsp;Hz.</p>
+          </div>
+          <div class="card">
+            <h3>Zero latency</h3>
+            <p>Passes audio straight through, or mutes the output while you tune.</p>
+          </div>
+          <div class="card">
+            <h3>Free, for good</h3>
+            <p>Licensed GPL-3.0-or-later. Read it, build it, change it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="formats">
+      <div class="wrap">
+        <h2>Formats</h2>
+        <p class="sub">All three formats run the same pitch detection.</p>
+        <div class="grid">
+          <div class="card">
+            <h3>VST3</h3>
+            <p>For most DAWs: Ableton Live, Cubase, Studio One, Reaper, FL Studio, Bitwig and more.</p>
+          </div>
+          <div class="card">
+            <h3>CLAP</h3>
+            <p>For DAWs with CLAP support, such as Bitwig, Reaper and Studio One.</p>
+          </div>
+          <div class="card">
+            <h3>Audio Unit</h3>
+            <p>For Logic Pro and GarageBand on macOS, which only load Audio Units.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="wrap">
+        <h2>Download</h2>
+        <p class="sub">Every download comes from the
+          <a href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest">latest release on GitHub</a>.</p>
+
+        <!--
+          Each link with data-asset points at releases/latest/download/<asset>, so it works with
+          no script. download.js checks the latest release: if there isn't one, the links fall
+          back to the releases page; if there is, links to files it doesn't have are hidden, and
+          links with data-asset-pattern (file names that carry the version) are filled in.
+          A link with data-fallback stays, pointing at the latest release page, when the file
+          isn't found.
+        -->
+        <div class="grid">
+          <div class="card platform">
+            <h3>Windows <small>64-bit</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset-pattern="-windows-setup\.exe$" data-fallback
+                   href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest">
+                  <strong>Installer</strong><span>Installs the VST3 and CLAP plugins</span></a>
+              </li>
+              <li>
+                <a data-asset="open-guitar-tuner-plugins-windows.zip"
+                   href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest/download/open-guitar-tuner-plugins-windows.zip">
+                  <strong>VST3 and CLAP</strong><span>open-guitar-tuner-plugins-windows.zip</span></a>
+              </li>
+            </ul>
+          </div>
+          <div class="card platform">
+            <h3>macOS <small>Apple Silicon and Intel</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset-pattern="-macos\.pkg$"
+                   href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest">
+                  <strong>Installer</strong><span>Installs the VST3, CLAP and Audio Unit plugins</span></a>
+              </li>
+              <li>
+                <a data-asset="open-guitar-tuner-plugins-macos-universal.zip"
+                   href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest/download/open-guitar-tuner-plugins-macos-universal.zip">
+                  <strong>VST3, CLAP and Audio Unit</strong><span>open-guitar-tuner-plugins-macos-universal.zip</span></a>
+              </li>
+            </ul>
+          </div>
+          <div class="card platform">
+            <h3>Linux <small>x86-64</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset="open-guitar-tuner-plugins-linux.zip"
+                   href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest/download/open-guitar-tuner-plugins-linux.zip">
+                  <strong>VST3 and CLAP</strong><span>open-guitar-tuner-plugins-linux.zip</span></a>
+              </li>
+            </ul>
+          </div>
+          <!-- ARM64 Linux (Raspberry Pi, Asahi Linux, ARM laptops): download.js shows this card
+               once the latest release has one of its files. -->
+          <div class="card platform" id="linux-arm64" hidden>
+            <h3>Linux <small>ARM64</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset="open-guitar-tuner-plugins-linux-arm64.zip"
+                   href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases/latest/download/open-guitar-tuner-plugins-linux-arm64.zip">
+                  <strong>VST3 and CLAP</strong><span>open-guitar-tuner-plugins-linux-arm64.zip</span></a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <p class="release-note" id="release-note">Can't find your file? See
+          <a href="https://github.com/hamelatoire-plugins/open-guitar-tuner/releases">all releases</a>.</p>
+
+        <div class="install">
+          <h3>Installing the plugins</h3>
+          <p>On Windows and macOS, the installers put the plugins in the right folders for you. Otherwise,
+            unzip and copy the <code>.vst3</code> and <code>.clap</code> bundles into your plugin
+            folders, then rescan plugins in your DAW. On macOS, the Audio Unit
+            (<code>.component</code>) goes in <code>~/Library/Audio/Plug-Ins/Components</code>.</p>
+          <table>
+            <thead>
+              <tr><th>System</th><th>VST3</th><th>CLAP</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Windows</td><td><code>C:\Program Files\Common Files\VST3</code></td><td><code>C:\Program Files\Common Files\CLAP</code></td></tr>
+              <tr><td>macOS</td><td><code>~/Library/Audio/Plug-Ins/VST3</code></td><td><code>~/Library/Audio/Plug-Ins/CLAP</code></td></tr>
+              <tr><td>Linux</td><td><code>~/.vst3</code></td><td><code>~/.clap</code></td></tr>
+            </tbody>
+          </table>
+          <p>The macOS zips aren't signed, so macOS blocks them at first. After copying them,
+            clear the quarantine flag with <code>xattr -dr com.apple.quarantine</code> on each
+            bundle.</p>
+          <p>The macOS installer isn't signed yet either. On macOS 15 and later, open it once,
+            then choose Open Anyway under System Settings → Privacy &amp; Security. On earlier
+            versions, Control-click it and choose Open.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      Open Guitar Tuner is free software under the
+      <a href="https://github.com/hamelatoire-plugins/open-guitar-tuner/blob/main/COPYING">GPL-3.0-or-later</a>.
+      Source, issues and build instructions are on
+      <a href="https://github.com/hamelatoire-plugins/open-guitar-tuner">GitHub</a>.
+      It's one of the free <a href="https://hamelatoire-plugins.github.io/">Hamelatoire audio plugins</a>.
+      VST is a trademark of Steinberg Media Technologies GmbH.
+    </div>
+  </footer>
+
+  <script src="download.js" defer></script>
+</body>
+</html>
